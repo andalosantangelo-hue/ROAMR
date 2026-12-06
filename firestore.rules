@@ -424,7 +424,12 @@ service cloud.firestore {
     }
 
     // Server-only (Admin SDK / Cloud Functions). Clients can neither read nor write.
-    match /rateLimits/{uid} { allow read, write: if false; }
+    // Doc id is "<uid>_<action>". Owners may READ their own counters so the app can
+    // explain a rate-limited (server-removed) message; writes stay server-only.
+    match /rateLimits/{id} {
+      allow read: if signedIn() && id.split('_')[0] == request.auth.uid;
+      allow write: if false;
+    }
     match /abuseFlags/{id}  { allow read, write: if false; }
   }
 }
