@@ -17,12 +17,15 @@ npm run dev          # local dev
 npm run lint         # must be clean
 npm run test         # vitest unit tests (excludes test/rules.test.js)
 npm run test:rules   # Firestore rules tests — needs Java + emulator
+npm run security     # security gate (20 pen-test attacks + earlier audits); must pass
 npm run build        # must succeed; CI gate
 firebase deploy --only firestore:rules,firestore:indexes   # after rules/schema changes
 firebase deploy --only hosting                              # public site
 ```
 CI (`.github/workflows/ci.yml`): lint → test → coverage gate (util.js, ErrorBoundary) →
-build → audit, plus gitleaks.
+build; `security` job (security gate, shipped-dependency advisories, Cloud Function
+checks, stress abuse checks when rules/Functions change); rules tests; synthetic users;
+gitleaks. Plus CodeQL (`codeql.yml`) and the nightly stress run.
 
 ## Layout
 - `src/App.jsx` — all routes. `/app/*` = 5-tab shell (home, activities, tribes, marketplace, profile); everything else wrapped in `RequireAuth`.
@@ -37,7 +40,8 @@ build → audit, plus gitleaks.
    data, settings or GitHub. Read-only questions: answer directly.
 2. Write the failing test first, then the fix; commit at each green step.
 3. "Done" means `/prove` passed: lint · unit · rules (try to break it: other users'
-   data, oversized fields, client-written counters) · build · 100-user e2e on
+   data, oversized fields, client-written counters) · security (`npm run security`,
+   advisories, Function checks, stress abuse checks) · build · 100-user e2e on
    emulators · screenshots of changed screens · report of what passed, failed,
    and was not tested.
 4. Claude may merge a PR once (a) the owner approved its plan, (b) CI is green, and
@@ -46,6 +50,10 @@ build → audit, plus gitleaks.
    Functions (`functions/`) or security rules (`firestore.rules`, `storage.rules`).
 
 ## Rules of the road
+- **Every change passes every security audit we've run** (`scripts/security-gate.mjs`: the
+  20-attack pen-test list, AUDIT-REPORT.md, SECURITY.md). A new attack class found in any
+  audit becomes a new check + test there, so the list only grows. Never weaken a check
+  or add `// security-gate: allow` without telling the owner why.
 - **Any new field or collection needs `firestore.rules` updated** (rules use `keysOnly()` whitelists + `strMax()`) or client writes are rejected. Add a case to `test/rules.test.js`.
 - Counters (likes, members, ratings) are written only by Cloud Functions — never from the client.
 - PII/medical data lives in an owner-only private subcollection under `users/{uid}`.

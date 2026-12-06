@@ -18,6 +18,20 @@ before public disclosure.
 - Account deletion fans out the user's content + presence docs (`AuthContext.deleteAccount`).
 - Report + block + client-side feed filtering for blocked users.
 
+## Checked on every change
+- `npm run security` (`scripts/security-gate.mjs`, CI job `security`): the 20-attack
+  pen-test list as tripwires (Math.random tokens, raw HTML, eval, ReDoS regexes,
+  Microsoft login, WebSockets, CBC, IP trust, === on secrets, request-body merges,
+  client-written counters, risky libraries like bcrypt/JWT/GraphQL/XML/SAML/express,
+  SVG/XML uploads, open rule writes). A reviewed line passes only with
+  `// security-gate: allow <reason>`.
+- Same CI job: `npm audit --omit=dev --audit-level=high` (app + Functions), Cloud
+  Function checks (`e2e/functions-check.mjs`), and the stress pass's abuse, flood, race
+  and size-limit checks whenever rules, Functions or rate limits change.
+- Rules tests (`test/rules*.test.js`), CodeQL (`codeql.yml`), gitleaks, nightly stress, and
+  an automatic Claude security review comment on each PR (once the Claude secret is set).
+- New attack class from any audit → new check + test in `scripts/security-gate.*`.
+
 ## Secrets
 - The Firebase **web config** (in `src/lib/firebase.js`) is public by design — safe to commit.
 - **Never** commit a Firebase service-account / admin key. `.gitignore` blocks the common
