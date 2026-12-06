@@ -4,6 +4,7 @@ import {
   collection, doc, getDoc, addDoc, onSnapshot, query, orderBy, limitToLast, serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../lib/firebase.js";
+import { assertCanChat, watchForDrop } from "../lib/rateLimit.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import { useTribes } from "../store/TribesContext.jsx";
 import StatusBar from "../components/StatusBar.jsx";
@@ -76,13 +77,17 @@ export default function TribeDetail() {
     [messages, blockedIds]
   );
 
-  const send = async (text) => {
-    await addDoc(collection(db, "tribes", id, "messages"), {
+  // Over the chat limit (shared with DMs): refuse up front, and report a message the
+  // server removes after sending instead of letting it silently vanish.
+  const send = async (text, { onDropped } = {}) => {
+    await assertCanChat(db, user.uid);
+    const ref = await addDoc(collection(db, "tribes", id, "messages"), {
       authorId: user.uid,
       authorName: (profile?.displayName || user.displayName || "Explorer").slice(0, 40),
       authorPhotoURL: profile?.photoURL || user.photoURL || "",
       text, createdAt: serverTimestamp(),
     });
+    if (onDropped) watchForDrop(db, user.uid, ref, onDropped);
   };
 
   const reportChat = async () => {

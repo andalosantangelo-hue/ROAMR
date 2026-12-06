@@ -130,6 +130,11 @@ await Promise.all(Array.from({ length: 200 }, (_, k) =>
 await sleep(5000);
 const after = await settle(countMsgs, 240, 60_000);
 check("flood", "200 parallel DMs: the rate limit is never bypassed", after <= 240, `total kept ${after} (max 240)`);
+const own = await succeeds(getDoc(doc(A.db, "rateLimits", `${A.uid}_message`)));
+const ownSnap = own === true ? await getDoc(doc(A.db, "rateLimits", `${A.uid}_message`)) : null;
+check("flood", "user over the limit can see why (reads own counter: 120+ this hour)", (ownSnap?.data()?.count ?? 0) >= 120,
+  own === true ? `count ${ownSnap?.data()?.count}` : own.message);
+check("abuse", "user can't read someone else's rate-limit counter", await denied(getDoc(doc(B.db, "rateLimits", `${A.uid}_message`))));
 check("abuse", "user outside a DM thread can't send into it", await denied(addDoc(collection(users[2].db, "threads", tid, "messages"),
   { senderId: users[2].uid, text: "x", createdAt: serverTimestamp() })));
 const C = users[2], D = users[3];

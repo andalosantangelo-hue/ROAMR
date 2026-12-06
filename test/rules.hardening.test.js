@@ -271,3 +271,30 @@ describe("storage", () => {
     await assertFails(listAll(ref(st("bob"), "avatars/alice")));
   });
 });
+
+describe("rate-limit counters (so the app can say why a message was not sent)", () => {
+  const counter = { count: 121, start: Date.now(), updatedAt: Date.now() };
+  beforeEach(() => seed((db) => Promise.all([
+    setDoc(doc(db, "rateLimits/alice_message"), counter),
+    setDoc(doc(db, "rateLimits/bob_message"), counter),
+  ])));
+  it("a user can read their own counter", async () => {
+    await assertSucceeds(getDoc(doc(alice(), "rateLimits/alice_message")));
+  });
+  it("a user can read their own counter before it exists", async () => {
+    await assertSucceeds(getDoc(doc(alice(), "rateLimits/alice_post")));
+  });
+  it("a user can't read someone else's counter", async () => {
+    await assertFails(getDoc(doc(alice(), "rateLimits/bob_message")));
+  });
+  it("a uid prefix match is not enough (alice can't read alicex_message)", async () => {
+    await assertFails(getDoc(doc(alice(), "rateLimits/alicex_message")));
+  });
+  it("signed-out users can't read counters", async () => {
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "rateLimits/alice_message")));
+  });
+  it("nobody can write or reset their own counter", async () => {
+    await assertFails(setDoc(doc(alice(), "rateLimits/alice_message"), { count: 0, start: 0, updatedAt: 0 }));
+    await assertFails(deleteDoc(doc(alice(), "rateLimits/alice_message")));
+  });
+});
