@@ -1,0 +1,89 @@
+name: Nightly stress
+# Every night: 50 scripted users drive the real app, then a stress pass hits size
+# limits, message floods, counter races and abuse attempts. Emulators only
+# (project demo-roamr) — this never touches production (roamr-55afb).
+# 09:40 UTC = 2:40 AM Denver in winter (MST), 3:40 AM in summer (MDT); GitHub cron is UTC-only.
+# Sundays also upload a 2 GB video (the post-video size limit).
+on:
+  schedule:
+    - cron: "40 9 * * *"
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Number of synthetic users
+        default: "50"
+      big:
+        description: Include the 2 GB video upload
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-stress
+  cancel-in-progress: false
+
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      USERS: ${{ inputs.users || '50' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npx playwright install --with-deps chromium
+      - run: node e2e/make-avatars.mjs
+      - name: Build app against the emulators
+        run: npm run build
+        env:
+          VITE_USE_EMULATORS: "1"
+      - name: Decide on the 2 GB upload
+        id: big
+        run: |
+          [[ "$USERS" =~ ^[0-9]+$ ]] || { echo "users must be a number"; exit 1; }
+          if [ "${{ inputs.big }}" = "true" ] || [ "$(date -u +%u)" = "7" ]; then echo "flag=--big" >> "$GITHUB_OUTPUT"; fi
+      - name: Synthetic users (UI)
+        id: users
+        continue-on-error: true
+        run: |
+          npx firebase emulators:exec --project demo-roamr --only auth,firestore,storage,functions \
+            "npx vite preview --host 127.0.0.1 --port 5173 --strictPort & until curl -s http://127.0.0.1:5173 > /dev/null; do sleep 1; done; node e2e/synthetic-users.mjs $USERS 4"
+      - name: Stress pass (limits, floods, races, abuse)
+        id: stress
+        continue-on-error: true
+        run: |
+          npx firebase emulators:exec --project demo-roamr --only auth,firestore,storage,functions \
+            "node --max-old-space-size=6144 e2e/stress.mjs $USERS ${{ steps.big.outputs.flag }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-results
+          path: e2e/.results
+          retention-days: 30
+      - name: Open an issue on failure
+        if: steps.users.outcome == 'failure' || steps.stress.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          FAILS=$(node -e 'try{const r=require("./e2e/.results/stress.json");console.log(r.results.filter(x=>!x.ok).map(x=>`- [${x.area}] ${x.name} — ${x.detail}`).join("\n"))}catch{console.log("(stress results missing — see run log)")}')
+          BODY=$(printf 'Nightly stress failed on %s.\n\nSynthetic users: %s\nStress pass: %s\n\nFailed stress checks:\n%s\n\nRun + artifacts: %s\n' \
+            "$(date -u +%F)" "${{ steps.users.outcome }}" "${{ steps.stress.outcome }}" "$FAILS" "$RUN_URL")
+          gh label create nightly-failure --color B60205 --description "Nightly stress run failed" 2>/dev/null || true
+          OPEN=$(gh issue list --label nightly-failure --state open --json number --jq '.[0].number')
+          if [ -n "$OPEN" ]; then gh issue comment "$OPEN" --body "$BODY"; else gh issue create --title "Nightly stress failing" --label nightly-failure --body "$BODY"; fi
+      - name: Fail the run if anything failed
+        if: steps.users.outcome == 'failure' || steps.stress.outcome == 'failure'
+        run: exit 1
