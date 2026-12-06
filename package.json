@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "test:rules": "firebase emulators:exec --only firestore,storage \"vitest run --config vitest.rules.config.js\"",
     "e2e": "node e2e/make-avatars.mjs && node e2e/synthetic-users.mjs",
-    "stress": "node e2e/stress.mjs"
+    "stress": "node e2e/stress.mjs",
+    "security": "node scripts/security-gate.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.3.0",
