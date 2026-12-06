@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Send } from "./Icons.jsx";
 import { SkeletonRegion, ChatSkeleton } from "./skeletons";
+import { limitMessage } from "../lib/rateLimit.js";
 
 const MAX_LEN = 4000; // matches the message size limit in firestore.rules
 
@@ -10,6 +11,8 @@ export default function ChatThread({ messages = [], loading = false, meUid, onSe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const endRef = useRef(null);
+  const textRef = useRef(text); // current draft, read when a sent message is dropped later
+  useEffect(() => { textRef.current = text; }, [text]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
 
@@ -21,9 +24,19 @@ export default function ChatThread({ messages = [], loading = false, meUid, onSe
     if (!canSend) return;
     setBusy(true); setError("");
     setText("");
-    try { await onSend(t); }
-    catch (e) { console.warn("send:", e.message); setText(t); setError("Your message didn't send. Check your connection and try again."); }
+    try { await onSend(t, { onDropped: (err) => dropped(t, err) }); }
+    catch (e) {
+      console.warn("send:", e.message); setText(t);
+      setError(e?.name === "RateLimitError" ? limitMessage(e) : "Your message didn't send. Check your connection and try again.");
+    }
     finally { setBusy(false); }
+  };
+  // The server removed a message after it was sent (over the chat limit): say why and
+  // put the text back, unless the user has already started typing something new.
+  const dropped = (t, err) => {
+    const restored = !textRef.current.trim();
+    if (restored) setText(t);
+    setError(restored ? limitMessage(err) : `${limitMessage(err)} Not sent: "${t.slice(0, 80)}"`);
   };
 
   const onKey = (e) => {
