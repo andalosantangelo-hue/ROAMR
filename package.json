@@ -18,7 +18,7 @@
     "stress": "node e2e/stress.mjs"
   },
   "dependencies": {
-    "@capacitor-firebase/authentication": "^8.3.0",
+    "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor/android": "^8.6.0",
     "@capacitor/camera": "^8.2.0",
     "@capacitor/core": "^8.6.0",
@@ -28,9 +28,9 @@
     "@sentry/react": "^10.78.0",
     "firebase": "^12.14.0",
     "leaflet": "^1.9.4",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6",
-    "react-router-dom": "^7.18.5"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
@@ -38,23 +38,23 @@
     "@firebase/rules-unit-testing": "^5.0.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^4.1.12",
-    "autoprefixer": "^10.6.2",
-    "eslint": "^10.15.0",
+    "autoprefixer": "^10.7.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "firebase-admin": "^12.7.0",
-    "firebase-tools": "^15.35.0",
-    "globals": "^17.14.0",
+    "firebase-tools": "^15.38.0",
+    "globals": "^17.15.0",
     "jsdom": "^29.1.1",
-    "playwright": "^1.64.1",
-    "postcss": "^8.5.33",
-    "sharp": "^0.33.5",
+    "playwright": "^1.65.2",
+    "postcss": "^8.5.34",
+    "sharp": "^0.35.6",
     "tailwindcss": "^3.4.19",
-    "vite": "^8.3.8",
+    "vite": "^8.4.1",
     "vitest": "^4.1.12"
   }
 }
