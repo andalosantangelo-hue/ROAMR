@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   collection, doc, addDoc, updateDoc, onSnapshot, query, orderBy, limitToLast, serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../lib/firebase.js";
+import { assertCanChat, watchForDrop } from "../lib/rateLimit.js";
 import { useAuth } from "../store/AuthContext.jsx";
 import StatusBar from "../components/StatusBar.jsx";
 import ChatThread from "../components/ChatThread.jsx";
@@ -18,6 +19,8 @@ export default function Chat() {
   const [messages, setMessages] = useState(null); // null until the first snapshot
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState("");
+  const messagesRef = useRef([]); // latest messages, for fixing the inbox preview after a drop
+  useEffect(() => { messagesRef.current = messages || []; }, [messages]);
 
   // Live, so the other person's name/photo appear as soon as the server fills them in.
   useEffect(() => onSnapshot(doc(db, "threads", threadId),
@@ -37,11 +40,21 @@ export default function Chat() {
   const otherName = (meta?.participantNames && otherUid && meta.participantNames[otherUid]) || "Conversation";
   const otherPhoto = (meta?.participantPhotos && otherUid && meta.participantPhotos[otherUid]) || "";
 
-  const send = async (text) => {
-    await addDoc(collection(db, "threads", threadId, "messages"), {
+  // Over the chat limit: refuse up front (nothing written, inbox preview untouched).
+  // If the server still removes the message (e.g. two tabs), say why and put the
+  // inbox preview back to the last message that really exists.
+  const send = async (text, { onDropped } = {}) => {
+    await assertCanChat(db, user.uid);
+    const ref = await addDoc(collection(db, "threads", threadId, "messages"), {
       senderId: user.uid, text, createdAt: serverTimestamp(),
     });
     await updateDoc(doc(db, "threads", threadId), { lastMessage: text, lastAt: serverTimestamp() });
+    watchForDrop(db, user.uid, ref, (err) => {
+      const prev = messagesRef.current.filter((m) => m.id !== ref.id).at(-1);
+      updateDoc(doc(db, "threads", threadId), { lastMessage: prev?.text || "" })
+        .catch((e) => console.warn("preview fix:", e.message));
+      onDropped?.(err);
+    });
   };
 
   const report = async () => {
