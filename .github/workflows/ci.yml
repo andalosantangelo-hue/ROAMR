@@ -69,7 +69,7 @@ jobs:
             "npx vite preview --host 127.0.0.1 --port 5173 --strictPort & until curl -s http://127.0.0.1:5173 > /dev/null; do sleep 1; done; node e2e/synthetic-users.mjs ${E2E_USERS:-30} 4"
         env:
           E2E_USERS: ${{ github.event_name == 'push' && '100' || '30' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: synthetic-user-results
@@ -114,7 +114,7 @@ jobs:
       - name: Abuse, flood and race checks (stress pass, 20 users)
         if: steps.scope.outputs.run == 'true'
         run: npx firebase emulators:exec --project demo-roamr --only auth,firestore,storage,functions "node e2e/stress.mjs 20"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: security-results
